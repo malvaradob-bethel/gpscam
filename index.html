@@ -76,9 +76,13 @@ canvas{width:100%;border:1px solid var(--bd);border-radius:var(--rs);display:blo
 
     <div id="camStep2" style="display:none">
       <div class="slbl">📍 Estación</div>
-      <div class="iw"><span class="ico">🗂️</span>
-        <select id="camEst"><option value="">Cargando estaciones...</option></select>
+      <div class="iw" style="position:relative">
+        <span class="ico">🔍</span>
+        <input type="text" id="camEstSearch" class="p0" style="padding-left:38px!important" placeholder="Buscar estación..." autocomplete="off" oninput="filtrarEst()" onfocus="abrirLista()">
+        <input type="hidden" id="camEst">
+        <div id="estLista" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:50;background:var(--cd);border:1px solid var(--ac);border-top:none;border-radius:0 0 var(--rs) var(--rs);max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
       </div>
+      <div id="estSel" style="font-size:12px;color:var(--ac);margin-top:6px;display:none">📍 <span id="estSelTxt"></span> <span onclick="limpiarEst()" style="color:var(--t2);cursor:pointer;margin-left:6px;text-decoration:underline">cambiar</span></div>
 
       <div class="slbl">📻 Banda <span style="color:var(--t3);font-weight:400;text-transform:none;letter-spacing:0;font-size:10px">(opcional)</span></div>
       <div class="bg c5" id="camGrpBanda">
@@ -99,11 +103,16 @@ canvas{width:100%;border:1px solid var(--bd);border-radius:var(--rs);display:blo
       <div class="slbl">👁️ Vista previa</div>
       <canvas id="camCanvas"></canvas>
 
+      <button class="btn bp" style="margin-top:14px" onclick="descargarFoto()">⬇️ Descargar foto</button>
+
+      <!-- Compartir aparece SOLO después de descargar -->
+      <button class="btn bshare" id="btnShare" style="margin-top:8px;display:none" onclick="compartirFoto()">📤 Compartir la imagen descargada</button>
+
       <div class="row" style="margin-top:14px">
-        <button class="btn bsec" onclick="resetCam()">↺ Otra foto</button>
-        <button class="btn bp" onclick="descargarFoto()">⬇️ Descargar</button>
+        <button class="btn bsec" onclick="otraFoto()">📸 Otra foto</button>
+        <button class="btn bsec" onclick="reiniciarTodo()" style="border-color:var(--dn);color:var(--dn)">↺ Reiniciar</button>
       </div>
-      <button class="btn bshare" style="margin-top:8px" onclick="compartirFoto()">📤 Compartir (WhatsApp / Galería)</button>
+      <p style="font-size:11px;color:var(--t3);text-align:center;margin-top:8px">"Otra foto" mantiene la estación y banda. "Reiniciar" borra todo.</p>
     </div>
   </div>
 
@@ -141,7 +150,9 @@ canvas{width:100%;border:1px solid var(--bd);border-radius:var(--rs);display:blo
 let camImg=null;       // Image() de la foto cargada
 let camBanda='';       // banda seleccionada
 let camGPS=null;       // {lat, lon, acc, alt}
-let lastBlob=null;     // último blob generado (para compartir)
+let lastBlob=null;     // último blob descargado (para compartir)
+let lastNombre='';     // nombre del último archivo descargado
+let ESTACIONES=[];     // lista cargada del JSON
 
 // Logos según banda
 const logoRadio=new Image(); logoRadio.src='icons/logo-radio-white.png';
@@ -154,16 +165,51 @@ function cargarEstaciones(){
   fetch('estaciones.json?v='+Date.now())
     .then(r=>r.json())
     .then(data=>{
-      const lista=Array.isArray(data)?data:(data.estaciones||[]);
-      const sel=document.getElementById('camEst');
-      sel.innerHTML='<option value="">Seleccionar estación</option>'+
-        lista.map(e=>`<option>${e}</option>`).join('');
+      ESTACIONES=Array.isArray(data)?data:(data.estaciones||[]);
     })
     .catch(()=>{
-      document.getElementById('camEst').innerHTML='<option value="">No se pudo cargar la lista</option>';
       toast('No se pudo cargar estaciones.json','er');
     });
 }
+
+// ── Buscador de estaciones ──
+function abrirLista(){
+  filtrarEst();
+  document.getElementById('estLista').style.display='block';
+}
+function filtrarEst(){
+  const q=document.getElementById('camEstSearch').value.trim().toUpperCase();
+  const cont=document.getElementById('estLista');
+  let lista=ESTACIONES;
+  if(q)lista=ESTACIONES.filter(e=>e.toUpperCase().includes(q));
+  lista=lista.slice(0,60); // límite para no saturar
+  if(!lista.length){cont.innerHTML='<div style="padding:11px 14px;color:var(--t3);font-size:13px">Sin resultados</div>';cont.style.display='block';return;}
+  cont.innerHTML=lista.map(e=>`<div onclick="elegirEst('${e.replace(/'/g,"\\'")}')" style="padding:11px 14px;font-size:14px;color:var(--tx);cursor:pointer;border-bottom:1px solid var(--bd)">${e}</div>`).join('');
+  cont.style.display='block';
+}
+function elegirEst(nombre){
+  document.getElementById('camEst').value=nombre;
+  document.getElementById('camEstSearch').value='';
+  document.getElementById('camEstSearch').style.display='none';
+  document.getElementById('estLista').style.display='none';
+  document.getElementById('estSelTxt').textContent=nombre;
+  document.getElementById('estSel').style.display='block';
+  aplicarSello();
+}
+function limpiarEst(){
+  document.getElementById('camEst').value='';
+  document.getElementById('camEstSearch').style.display='block';
+  document.getElementById('camEstSearch').value='';
+  document.getElementById('estSel').style.display='none';
+  document.getElementById('camEstSearch').focus();
+  aplicarSello();
+}
+// cerrar la lista al tocar fuera
+document.addEventListener('click',e=>{
+  const iw=e.target.closest('.iw');
+  const lista=document.getElementById('estLista');
+  if(lista&&!iw)lista.style.display='none';
+});
 
 // ── Bind botones de banda ──
 function bindCamBanda(){
@@ -189,6 +235,8 @@ function onCamFile(input){
     const img=new Image();
     img.onload=()=>{
       camImg=img;
+      lastBlob=null; // foto nueva → invalida el blob descargado anterior
+      document.getElementById('btnShare').style.display='none'; // ocultar compartir hasta nueva descarga
       document.getElementById('camStep1').style.display='none';
       document.getElementById('camStep2').style.display='block';
       aplicarSello();
@@ -304,56 +352,61 @@ function nombreArchivo(){
   return 'bethel_'+est.replace(/\s+/g,'-').toLowerCase()+'_'+stamp+'.jpg';
 }
 
-function generarBlob(cb){
-  aplicarSello();
-  document.getElementById('camCanvas').toBlob(b=>{lastBlob=b;cb(b);},'image/jpeg',0.92);
-}
-
-// ── Descargar ──
+// ── Descargar: genera la imagen, la descarga, guarda el blob y habilita Compartir ──
 function descargarFoto(){
   if(!camImg){toast('Primero toma una foto','er');return;}
-  generarBlob(blob=>{
+  aplicarSello();
+  document.getElementById('camCanvas').toBlob(blob=>{
+    lastBlob=blob;                 // guardamos exactamente esta imagen
+    lastNombre=nombreArchivo();
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
-    a.href=url;a.download=nombreArchivo();
+    a.href=url;a.download=lastNombre;
     document.body.appendChild(a);a.click();document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast('Foto descargada ✓','ok');
-  });
+    // ahora sí mostramos el botón de compartir
+    document.getElementById('btnShare').style.display='flex';
+    toast('Descargada ✓ Ya puedes compartirla','ok');
+  },'image/jpeg',0.92);
 }
 
-// ── Compartir (WhatsApp / Galería) vía Web Share API ──
+// ── Compartir: envía EXACTAMENTE la imagen ya descargada ──
 function compartirFoto(){
-  if(!camImg){toast('Primero toma una foto','er');return;}
-  generarBlob(blob=>{
-    const file=new File([blob],nombreArchivo(),{type:'image/jpeg'});
-    // Web Share API nivel 2 (compartir archivos)
-    if(navigator.canShare&&navigator.canShare({files:[file]})){
-      navigator.share({
-        files:[file],
-        title:'Foto Bethel',
-        text:document.getElementById('camEst').value||'Foto técnica'
-      }).then(()=>toast('Compartido ✓','ok'))
-        .catch(err=>{if(err.name!=='AbortError')toast('No se pudo compartir','er');});
-    }else{
-      // Respaldo: si no soporta compartir archivos, descarga
-      toast('Tu navegador no soporta compartir. Descargando...','er');
-      descargarFoto();
-    }
-  });
+  if(!lastBlob){toast('Primero descarga la foto','er');return;}
+  const file=new File([lastBlob],lastNombre||'foto.jpg',{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({
+      files:[file],
+      title:'Foto Bethel',
+      text:document.getElementById('camEst').value||'Foto técnica'
+    }).then(()=>toast('Compartido ✓','ok'))
+      .catch(err=>{if(err.name!=='AbortError')toast('No se pudo compartir','er');});
+  }else{
+    toast('Tu navegador no soporta compartir directo. Ya está en Descargas.','er');
+  }
 }
 
-// ── Reiniciar ──
-function resetCam(){
-  camImg=null;camGPS=null;camBanda='';lastBlob=null;
-  document.getElementById('camStep1').style.display='block';
-  document.getElementById('camStep2').style.display='none';
-  document.getElementById('camEst').value='';
+// ── "Otra foto": conserva estación y banda, limpia nota y GPS ──
+function otraFoto(){
+  camImg=null;camGPS=null;lastBlob=null;
   document.getElementById('camNota').value='';
   document.getElementById('gpsStatus').textContent='Obteniendo ubicación automáticamente...';
-  document.getElementById('camGrpBanda').querySelectorAll('.bo').forEach(b=>b.classList.remove('on'));
-  // abrir cámara de nuevo automáticamente
+  document.getElementById('btnShare').style.display='none';
+  // estación y banda se MANTIENEN
   setTimeout(()=>document.getElementById('camInput').click(),150);
+}
+
+// ── "Reiniciar": borra todo y vuelve al inicio ──
+function reiniciarTodo(){
+  camImg=null;camGPS=null;camBanda='';lastBlob=null;lastNombre='';
+  document.getElementById('camStep2').style.display='none';
+  document.getElementById('camStep1').style.display='block';
+  document.getElementById('camNota').value='';
+  document.getElementById('btnShare').style.display='none';
+  limpiarEst();
+  document.getElementById('gpsStatus').textContent='Obteniendo ubicación automáticamente...';
+  document.getElementById('camGrpBanda').querySelectorAll('.bo').forEach(b=>b.classList.remove('on'));
+  setTimeout(()=>document.getElementById('camInput').click(),200);
 }
 
 // ── Acerca de (toggle) ──
