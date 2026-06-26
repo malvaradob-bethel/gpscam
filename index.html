@@ -327,18 +327,23 @@ function aplicarSello(){
   let logo=null;
   if(camBanda==='FM'||camBanda==='AM')logo=logoRadio;
   else if(camBanda==='VHF'||camBanda==='UHF'||camBanda==='TDT')logo=logoCanal;
-  if(logo&&logo.complete&&logo.naturalWidth){
-    const logoW=Math.round(w*0.16);
-    const logoH=Math.round(logoW*logo.naturalHeight/logo.naturalWidth);
-    const margenX=Math.round(w*0.05);
-    const margenY=Math.round(h*0.015);
-    const lx=w-logoW-margenX;
-    const ly=h-logoH-margenY;
-    ctx.save();
-    ctx.shadowColor='rgba(0,0,0,0.45)';
-    ctx.shadowBlur=Math.round(fs*0.4);
-    ctx.drawImage(logo,lx,Math.max(0,ly),logoW,logoH);
-    ctx.restore();
+  if(logo){
+    if(logo.complete&&logo.naturalWidth){
+      const logoW=Math.round(w*0.16);
+      const logoH=Math.round(logoW*logo.naturalHeight/logo.naturalWidth);
+      const margenX=Math.round(w*0.05);
+      const margenY=Math.round(h*0.015);
+      const lx=w-logoW-margenX;
+      const ly=h-logoH-margenY;
+      ctx.save();
+      ctx.shadowColor='rgba(0,0,0,0.45)';
+      ctx.shadowBlur=Math.round(fs*0.4);
+      ctx.drawImage(logo,lx,Math.max(0,ly),logoW,logoH);
+      ctx.restore();
+    }else{
+      // el logo aún no terminó de cargar: re-dibujar cuando esté listo
+      logo.addEventListener('load',()=>{if(camImg)aplicarSello();},{once:true});
+    }
   }
 }
 
@@ -374,25 +379,22 @@ function compartirFoto(){
   if(!lastBlob){toast('Primero descarga la foto','er');return;}
   const file=new File([lastBlob],lastNombre||'foto.jpg',{type:'image/jpeg'});
 
-  // Verificar soporte de compartir archivos
   if(!navigator.share){
-    toast('Tu navegador no permite compartir. La foto ya está en Descargas.','er');
+    toast('Este navegador no permite compartir. La foto está en Descargas.','er');
     return;
   }
 
-  // Compartir SOLO el archivo (sin title/text, que causan rechazos en algunos navegadores)
-  const datos={files:[file]};
-  if(navigator.canShare && !navigator.canShare(datos)){
-    toast('No se puede compartir este archivo. Ya está en Descargas.','er');
-    return;
-  }
-
-  navigator.share(datos)
+  // Intento directo (lo más compatible). No usamos title/text con archivos.
+  navigator.share({files:[file]})
     .then(()=>toast('Compartido ✓','ok'))
     .catch(err=>{
-      if(err.name==='AbortError')return; // el usuario canceló, no es error
-      // mostrar el motivo real para diagnóstico
-      toast('No se pudo compartir: '+(err.message||err.name),'er');
+      if(err.name==='AbortError')return; // el usuario cerró el menú, normal
+      if(err.name==='NotAllowedError'){
+        // permiso denegado: típico si el gesto se "perdió". Reintentar al re-tocar.
+        toast('Toca de nuevo "Compartir" para abrir el menú.','er');
+      }else{
+        toast('No se pudo compartir: '+(err.message||err.name),'er');
+      }
     });
 }
 

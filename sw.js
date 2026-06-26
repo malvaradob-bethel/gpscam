@@ -3,7 +3,7 @@
  *  Sube CACHE_VER cada vez que actualices la app.
  * ════════════════════════════════════════════════════════════════ */
 
-const CACHE_VER = 'gpscam-v4';
+const CACHE_VER = 'gpscam-v5';
 const CACHE_NAME = 'gpscam-' + CACHE_VER;
 
 const ASSETS = [
