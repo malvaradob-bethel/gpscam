@@ -103,16 +103,15 @@ canvas{width:100%;border:1px solid var(--bd);border-radius:var(--rs);display:blo
       <div class="slbl">👁️ Vista previa</div>
       <canvas id="camCanvas"></canvas>
 
-      <button class="btn bp" style="margin-top:14px" onclick="descargarFoto()">⬇️ Descargar foto</button>
+      <div class="row" style="margin-top:14px">
+        <button class="btn bsec" onclick="otraFoto()">📸 Otra foto</button>
+        <button class="btn bp" onclick="descargarFoto()">⬇️ Descargar</button>
+      </div>
 
       <!-- Compartir aparece SOLO después de descargar -->
       <button class="btn bshare" id="btnShare" style="margin-top:8px;display:none" onclick="compartirFoto()">📤 Compartir la imagen descargada</button>
 
-      <div class="row" style="margin-top:14px">
-        <button class="btn bsec" onclick="otraFoto()">📸 Otra foto</button>
-        <button class="btn bsec" onclick="reiniciarTodo()" style="border-color:var(--dn);color:var(--dn)">↺ Reiniciar</button>
-      </div>
-      <p style="font-size:11px;color:var(--t3);text-align:center;margin-top:8px">"Otra foto" mantiene la estación y banda. "Reiniciar" borra todo.</p>
+      <p style="font-size:11px;color:var(--t3);text-align:center;margin-top:10px">"Otra foto" toma otra captura manteniendo la estación. Para cambiar de estación usa "cambiar" arriba.</p>
     </div>
   </div>
 
@@ -374,16 +373,27 @@ function descargarFoto(){
 function compartirFoto(){
   if(!lastBlob){toast('Primero descarga la foto','er');return;}
   const file=new File([lastBlob],lastNombre||'foto.jpg',{type:'image/jpeg'});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){
-    navigator.share({
-      files:[file],
-      title:'Foto Bethel',
-      text:document.getElementById('camEst').value||'Foto técnica'
-    }).then(()=>toast('Compartido ✓','ok'))
-      .catch(err=>{if(err.name!=='AbortError')toast('No se pudo compartir','er');});
-  }else{
-    toast('Tu navegador no soporta compartir directo. Ya está en Descargas.','er');
+
+  // Verificar soporte de compartir archivos
+  if(!navigator.share){
+    toast('Tu navegador no permite compartir. La foto ya está en Descargas.','er');
+    return;
   }
+
+  // Compartir SOLO el archivo (sin title/text, que causan rechazos en algunos navegadores)
+  const datos={files:[file]};
+  if(navigator.canShare && !navigator.canShare(datos)){
+    toast('No se puede compartir este archivo. Ya está en Descargas.','er');
+    return;
+  }
+
+  navigator.share(datos)
+    .then(()=>toast('Compartido ✓','ok'))
+    .catch(err=>{
+      if(err.name==='AbortError')return; // el usuario canceló, no es error
+      // mostrar el motivo real para diagnóstico
+      toast('No se pudo compartir: '+(err.message||err.name),'er');
+    });
 }
 
 // ── "Otra foto": conserva estación y banda, limpia nota y GPS ──
